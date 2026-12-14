@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>QR → Zebra ZQ510</title>
 <meta name="theme-color" content="#1f3b57">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
 <style>
   :root { --bg:#f4f6f8; --card:#fff; --ink:#1b2430; --muted:#5b6b7c; --accent:#1f6feb; --ok:#1a7f37; --err:#cf222e; }
   * { box-sizing: border-box; }
@@ -33,6 +36,12 @@
 <body>
 <header><h1>Escanear QR → imprimir en Zebra ZQ510</h1></header>
 <main>
+
+  <section class="card" id="installCard" style="display:none">
+    <h2>Instalar</h2>
+    <button id="btnInstall">Instalar app en este celular</button>
+    <div id="installHint" class="status"></div>
+  </section>
 
   <section class="card">
     <h2>1. Impresora</h2>
@@ -295,8 +304,47 @@ $('btnStop').onclick = stopScan;
 $('btnPrint').onclick = () => printContent($('content').value);
 $('btnTest').onclick = () => printContent('Prueba ZQ510 - ' + new Date().toLocaleString('es'));
 $('content').addEventListener('input', updateButtons);
-$('autoPrint').checked = localStorage.getItem('autoPrint') === '1';
-$('autoPrint').onchange = () => localStorage.setItem('autoPrint', $('autoPrint').checked ? '1' : '0');
+try { $('autoPrint').checked = localStorage.getItem('autoPrint') === '1'; } catch (e) {}
+$('autoPrint').onchange = () => { try { localStorage.setItem('autoPrint', $('autoPrint').checked ? '1' : '0'); } catch (e) {} };
+
+// ---------- Install as app ----------
+const isInstalled = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+let installEvent = null;
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installEvent = e;
+  $('installCard').style.display = '';
+  $('btnInstall').disabled = false;
+  setStatus($('installHint'), '');
+});
+
+$('btnInstall').onclick = async () => {
+  if (!installEvent) return;
+  installEvent.prompt();
+  const { outcome } = await installEvent.userChoice;
+  installEvent = null;
+  if (outcome === 'accepted') $('installCard').style.display = 'none';
+  else setStatus($('installHint'), 'Instalación cancelada. Recarga la página para intentarlo de nuevo.');
+};
+
+window.addEventListener('appinstalled', () => { $('installCard').style.display = 'none'; });
+
+// If Chrome doesn't offer the prompt after a few seconds, show manual instructions.
+if (!isInstalled()) {
+  setTimeout(() => {
+    if (installEvent || isInstalled()) return;
+    $('installCard').style.display = '';
+    $('btnInstall').disabled = true;
+    setStatus($('installHint'),
+      'Si el botón no se activa: abre esta página en Chrome, toca ⋮ y busca "Install app" o "Add to Home screen". ' +
+      'Si ya la instalaste, ábrela desde su ícono.');
+  }, 4000);
+}
 </script>
 </body>
 </html>
